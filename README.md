@@ -1,2 +1,2 @@
 # MMOE
-Modern MOE for AIGC
+MMOE: Modernizing Diffusion Transformers with Efficient Expert Design

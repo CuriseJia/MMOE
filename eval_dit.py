@@ -297,7 +297,7 @@ if __name__ == "__main__":
 
     # evaluation
     parser.add_argument("--num_fid_samples", type=int, default=50000)
-    parser.add_argument("--batch_size", type=int, default=32,
+    parser.add_argument("--batch_size", type=int, default=48,
                         help="Batch size for image generation")
     parser.add_argument("--fid_batch_size", type=int, default=64,
                         help="Batch size for Inception feature extraction")

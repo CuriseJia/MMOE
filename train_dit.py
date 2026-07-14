@@ -162,7 +162,7 @@ def main(args):
         logger.info(f"Number of processes: {accelerator.num_processes}")
         logger.info(f"Mixed precision: {args.mixed_precision}")
         logger.info(f"Gradient accumulation steps: {args.gradient_accumulation_steps}")
-        logger.info(f"Effective batch size: {args.batch_size}")
+        logger.info(f"Effective batch size: {args.batch_size * args.gradient_accumulation_steps}")
 
     # Setup optimizer
     if args.allow_tf32:
@@ -178,7 +178,7 @@ def main(args):
     )
 
     # Setup data
-    train_dataset = LatentDataset(args.data_dir)
+    train_dataset = LatentDataset(args)
     local_batch_size = int(args.batch_size // accelerator.num_processes)
     train_dataloader = DataLoader(
         train_dataset,
@@ -290,47 +290,47 @@ def main(args):
                     progress_bar.update(1)
                     global_step += 1
 
-                # Checkpoint saving
-                if global_step % args.checkpointing_steps == 0 and global_step > 0:
-                    if accelerator.is_main_process:
-                        checkpoint = {
-                            "model": model.module.state_dict(),
-                            "ema": ema.state_dict(),
-                            "opt": optimizer.state_dict(),
-                            "args": args,
-                            "steps": global_step,
-                        }
-                        checkpoint_path = f"{checkpoint_dir}/{global_step:07d}.pt"
-                        torch.save(checkpoint, checkpoint_path)
-                        logger.info(f"Saved checkpoint to {checkpoint_path}")
+                    # Checkpoint saving
+                    if global_step % args.checkpointing_steps == 0 and global_step > 0:
+                        if accelerator.is_main_process:
+                            checkpoint = {
+                                "model": model.module.state_dict(),
+                                "ema": ema.state_dict(),
+                                "opt": optimizer.state_dict(),
+                                "args": args,
+                                "steps": global_step,
+                            }
+                            checkpoint_path = f"{checkpoint_dir}/{global_step:07d}.pt"
+                            torch.save(checkpoint, checkpoint_path)
+                            logger.info(f"Saved checkpoint to {checkpoint_path}")
 
-                # Visual sampling
-                if global_step == 1 or (global_step % args.sampling_steps == 0 and global_step > 0):
-                    with torch.no_grad():
-                        samples = euler_sampler(
-                            model, xT, ys,
-                            num_steps=50, cfg_scale=4.0,
-                            guidance_low=0., guidance_high=1.,
-                            path_type=args.path_type, heun=False,
-                        ).to(torch.float32)
-                        samples = vae.decode((samples - latents_bias) / latents_scale).sample
-                        gt_samples = vae.decode((gt_xs - latents_bias) / latents_scale).sample
-                        samples = (samples + 1) / 2.
-                        gt_samples = (gt_samples + 1) / 2.
-                    out_samples = accelerator.gather(samples.to(torch.float32))
-                    gt_samples = accelerator.gather(gt_samples.to(torch.float32))
-                    if accelerator.is_main_process:
-                        sample_grid = make_grid(out_samples.clamp(0, 1), nrow=8)
-                        gt_grid = make_grid(gt_samples.clamp(0, 1), nrow=8)
-                        if tb_writer is not None:
-                            tb_writer.add_image("samples", sample_grid, global_step=global_step)
-                            tb_writer.add_image("gt_samples", gt_grid, global_step=global_step)
-                        else:
-                            accelerator.log({
-                                "samples": sample_grid,
-                                "gt_samples": gt_grid,
-                            }, step=global_step)
-                    logging.info("Generating EMA samples done.")
+                    # Visual sampling
+                    if global_step == 1 or (global_step % args.sampling_steps == 0 and global_step > 0):
+                        with torch.no_grad():
+                            samples = euler_sampler(
+                                model, xT, ys,
+                                num_steps=50, cfg_scale=4.0,
+                                guidance_low=0., guidance_high=1.,
+                                path_type=args.path_type, heun=False,
+                            ).to(torch.float32)
+                            samples = vae.decode((samples - latents_bias) / latents_scale).sample
+                            gt_samples = vae.decode((gt_xs - latents_bias) / latents_scale).sample
+                            samples = (samples + 1) / 2.
+                            gt_samples = (gt_samples + 1) / 2.
+                        out_samples = accelerator.gather(samples.to(torch.float32))
+                        gt_samples = accelerator.gather(gt_samples.to(torch.float32))
+                        if accelerator.is_main_process:
+                            sample_grid = make_grid(out_samples.clamp(0, 1), nrow=8)
+                            gt_grid = make_grid(gt_samples.clamp(0, 1), nrow=8)
+                            if tb_writer is not None:
+                                tb_writer.add_image("samples", sample_grid, global_step=global_step)
+                                tb_writer.add_image("gt_samples", gt_grid, global_step=global_step)
+                            else:
+                                accelerator.log({
+                                    "samples": sample_grid,
+                                    "gt_samples": gt_grid,
+                                }, step=global_step)
+                        logging.info("Generating EMA samples done.")
 
                 # Log metrics
                 loss_val = accelerator.gather(loss.detach()).mean().item()

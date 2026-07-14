@@ -25,10 +25,13 @@
 *.png
 *.jpg
 *.txt
+.docx
+.pptx
 .nsys-rep
 .qdstrm
 
 # project files
+CLAUDE.md
 *.npy
 *.json
 .idea/
@@ -53,3 +56,9 @@ __pycache__/
 moe_vis_results/
 results/
 samples/
+logs/
+figs/
+mmoe_vis_results/
+manuscript/
+other_logs/
+vis/
