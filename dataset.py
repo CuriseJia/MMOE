@@ -15,8 +15,12 @@ except ImportError:
 
 
 class LatentDataset(Dataset):
-    def __init__(self, data_dir):
-        self.root = os.path.join(data_dir, 'vae-sd')
+    def __init__(self, args):
+        self.args = args
+        if self.args.resolution == 256:
+            self.root = os.path.join(self.args.data_dir, 'vae-sd')
+        else:
+            self.root = os.path.join(self.args.data_dir, 'vae-sd_512')
         with open(os.path.join(self.root, 'dataset.json'), 'rb') as f:
             labels = json.load(f)['labels']
         self.fnames = [item[0] for item in labels]
